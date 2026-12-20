@@ -6,7 +6,7 @@
 #   github_token = "github_pat_..."         （jazzmasa/range-system の Contents を読むだけの鍵）
 import datetime as dt, hashlib, hmac, json, zoneinfo
 import requests, streamlit as st
-import streamlit.components.v1 as components
+from streamlit_js_eval import streamlit_js_eval
 
 st.set_page_config(page_title="新システム v1", page_icon="📈", layout="centered")
 REPO, PATH, BRANCH = "jazzmasa/range-system", "reports/newsys_v1/latest.json", "main"
@@ -25,9 +25,13 @@ def _ok(given: str) -> bool:
     return bool(want) and hmac.compare_digest(str(given or ""), want)
 
 
-# 合言葉を一度通ったら、この iPhone（このブラウザ）では次から聞かない（2026-12-20 追加）。
-# 合言葉そのものではなく、その指紋（SHA-256）を印として残す。Safari はページが書いた印を7日で消すので、開くたびに書き直して延ばす。
+# 合言葉を一度通ったら、この iPhone（このブラウザ）では次から聞かない（2026-12-20 追加・同日作り直し）。
+# Streamlit Community Cloud はサーバーに届くクッキーを消すため、印は iPhone の中（localStorage）に置き、iPhone の中で読んでアプリに渡す。
+# アドレスの ?k= も、Streamlit の外枠に付いたまま中のアプリに届かないことがあるので、iPhone の中で外枠のアドレスから読む。
+# 印は合言葉そのものではなく、その指紋（SHA-256）。Safari はページが書いた印を7日使わないと消すので、開くたびに書き直す。
 CK = "nv_ok"
+JS_READ = ("JSON.stringify({m: localStorage.getItem('nv_ok') || '', q: (function(){try{return window.top.location.search || ''}"
+           "catch(e){return ''}})() + '&' + (window.location.search || '')})")
 
 
 def _mark() -> str:
@@ -35,28 +39,43 @@ def _mark() -> str:
     return hashlib.sha256(("newsys-view:" + want).encode()).hexdigest() if want else ""
 
 
-def _has_mark() -> bool:
+def _client():
+    """iPhone の中の印とアドレスを読む。読み込み中は None。"""
+    raw = streamlit_js_eval(js_expressions=JS_READ, key="nv_read")
+    if raw is None:
+        return None
     try:
-        got = st.context.cookies.get(CK, "")
+        d = json.loads(raw)
     except Exception:
-        return False
-    m = _mark()
-    return bool(m) and hmac.compare_digest(str(got or ""), m)
+        return {"m": "", "k": ""}
+    import urllib.parse as up
+    k = ""
+    for part in str(d.get("q", "")).replace("?", "&").split("&"):
+        if part.startswith("k="):
+            k = up.unquote_plus(part[2:])
+    return {"m": str(d.get("m", "")), "k": k}
 
 
 def _write_mark():
     m = _mark()
     if m:
-        components.html(f"<script>document.cookie='{CK}={m}; max-age=31536000; path=/; SameSite=Lax; Secure';"
-                        f"try{{window.parent.document.cookie='{CK}={m}; max-age=31536000; path=/; SameSite=Lax; Secure';}}catch(e){{}}</script>", height=0)
+        streamlit_js_eval(js_expressions=f"localStorage.setItem('{CK}', '{m}'); 'ok'", key="nv_write")
 
 
 def gate() -> bool:
     if st.session_state.get("ok"):
         return True
-    if _ok(st.query_params.get("k", "")) or _has_mark():
+    if _ok(st.query_params.get("k", "")):
         st.session_state["ok"] = True
         return True
+    c = _client()
+    if c is None:
+        st.caption("読み込み中…")
+        return False
+    m = _mark()
+    if _ok(c["k"]) or (m and hmac.compare_digest(c["m"], m)):
+        st.session_state["ok"] = True
+        st.rerun()
     st.markdown("### 新システム v1")
     pw = st.text_input("合言葉", type="password")
     if pw:
