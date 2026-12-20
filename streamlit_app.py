@@ -4,8 +4,9 @@
 # Streamlit の Secrets に入れるもの:
 #   newsys_key   = "合言葉"                （アドレスの末尾 ?k=合言葉 と同じなら、そのまま開く）
 #   github_token = "github_pat_..."         （jazzmasa/range-system の Contents を読むだけの鍵）
-import datetime as dt, hmac, json, zoneinfo
+import datetime as dt, hashlib, hmac, json, zoneinfo
 import requests, streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(page_title="新システム v1", page_icon="📈", layout="centered")
 REPO, PATH, BRANCH = "jazzmasa/range-system", "reports/newsys_v1/latest.json", "main"
@@ -24,10 +25,36 @@ def _ok(given: str) -> bool:
     return bool(want) and hmac.compare_digest(str(given or ""), want)
 
 
+# 合言葉を一度通ったら、この iPhone（このブラウザ）では次から聞かない（2026-12-20 追加）。
+# 合言葉そのものではなく、その指紋（SHA-256）を印として残す。Safari はページが書いた印を7日で消すので、開くたびに書き直して延ばす。
+CK = "nv_ok"
+
+
+def _mark() -> str:
+    want = _sec("newsys_key")
+    return hashlib.sha256(("newsys-view:" + want).encode()).hexdigest() if want else ""
+
+
+def _has_mark() -> bool:
+    try:
+        got = st.context.cookies.get(CK, "")
+    except Exception:
+        return False
+    m = _mark()
+    return bool(m) and hmac.compare_digest(str(got or ""), m)
+
+
+def _write_mark():
+    m = _mark()
+    if m:
+        components.html(f"<script>document.cookie='{CK}={m}; max-age=31536000; path=/; SameSite=Lax; Secure';"
+                        f"try{{window.parent.document.cookie='{CK}={m}; max-age=31536000; path=/; SameSite=Lax; Secure';}}catch(e){{}}</script>", height=0)
+
+
 def gate() -> bool:
     if st.session_state.get("ok"):
         return True
-    if _ok(st.query_params.get("k", "")):
+    if _ok(st.query_params.get("k", "")) or _has_mark():
         st.session_state["ok"] = True
         return True
     st.markdown("### 新システム v1")
@@ -77,6 +104,7 @@ def man(x: float) -> str:
 def main():
     if not gate():
         return
+    _write_mark()
     d, err = load()
     st.caption("新システム v1・毎週の指示")
     if err:
