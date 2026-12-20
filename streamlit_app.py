@@ -116,8 +116,8 @@ def box(bg: str, fg: str, title: str, body: str) -> str:
             f'<div style="font-weight:600;color:{fg};margin-bottom:6px">{title}</div>{body}</div>')
 
 
-def man(x: float) -> str:
-    return f"{x:,.1f}万円".replace(".0万円", "万円")
+def usd(x: float) -> str:
+    return f"{x:,.0f}ドル"
 
 
 def main():
@@ -149,12 +149,14 @@ def main():
     st.caption(f"判定：{jd(d.get('判定に使った日（金曜の引け）', '?'))}の引け・約{d.get('順位をつけた銘柄の数', '?')}銘柄から")
     if pk and bd < today and not d.get("見本"):
         st.markdown(box("#FCEBEB", "#791F1F", "この指示の買う日は過ぎています", "次の指示は土曜の自動実行で出ます。"), unsafe_allow_html=True)
-    cap = st.number_input("資金（万円）", min_value=0, value=200, step=10)
+    # 2026-12-20 GT の指摘「ドル建てでやってんのに日本円ででていてわかりずらい」「1-5は均等に買うのか…わからない」：資金をドルで入れ、5銘柄が同じ金額であることを書く。
+    cap = st.number_input("資金（ドル）", min_value=0, value=125000, step=1000)
     each = cap / 20
-    rows = "".join(f'<tr><td style="padding:4px 0">{x["銘柄"]}</td><td>{man(each)}</td><td style="text-align:right">{jd(x["売る日"])}</td></tr>' for x in pk)
+    rows = "".join(f'<tr><td style="padding:4px 0">{x["銘柄"]}</td><td>{usd(each)}</td><td style="text-align:right">{jd(x["売る日"])}</td></tr>' for x in pk)
     tbl = ('<table style="width:100%;border-collapse:collapse;font-size:15px">'
-           '<tr style="color:#3B6D11;font-size:13px"><td>銘柄</td><td>金額</td><td style="text-align:right">売る日（寄り）</td></tr>' + rows + "</table>")
-    st.markdown(box("#EAF3DE", "#27500A", "買う（成行・寄り）各：資金の1/20", tbl), unsafe_allow_html=True)
+           '<tr style="color:#3B6D11;font-size:13px"><td>銘柄</td><td>金額</td><td style="text-align:right">売る日（寄り）</td></tr>' + rows + "</table>"
+           f'<div style="font-size:13px;margin-top:6px">{len(pk)}銘柄とも同じ金額（1銘柄＝資金の20分の1）。順位で金額は変えません。</div>')
+    st.markdown(box("#EAF3DE", "#27500A", f"買う（成行・寄り）{len(pk)}銘柄を均等に・各 {usd(each)}", tbl), unsafe_allow_html=True)
     sell = "<br>".join(f'{x["銘柄"]}：{jd(x["売る日"])}（{jd(x["買う日"])}に買った回）' for x in due) or "なし（始めて5週目から毎週5つ出る）"
     st.markdown(box("#FAEEDA", "#633806", "今週売る（成行・寄り）", sell), unsafe_allow_html=True)
     gp = {}
