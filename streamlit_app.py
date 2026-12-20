@@ -158,6 +158,26 @@ def main():
     if v:
         st.markdown(f"**これまでの検証（2016〜・{v['件数']:,}回）**")
         st.markdown(f"勝率{v['勝率pct']}%・1回平均{v['1回平均pct']:+}%（手数料込み）・最悪の1回{v['最悪pct']}%")
+    pt = d.get("試し運用")
+    if pt:
+        sm = pt.get("まとめ") or {}
+        st.markdown("---")
+        st.markdown(f"**試し運用の成績**（{jd(sm.get('始まり（判定日）', ''))}判定の回から・資金{sm.get('資金ドル', 0):,.0f}ドル・1回{sm.get('1回の金額ドル', 0):,.0f}ドル・手数料込み）")
+        tot = sm.get("合計ドル", 0.0)
+        col = "#27500A" if tot >= 0 else "#791F1F"
+        st.markdown(box("#F1EFE8" if tot >= 0 else "#FCEBEB", col, f"合計 {tot:+,.0f}ドル（資金の {sm.get('合計pct（資金に対して）', 0):+.2f}%）",
+                        f"売った回：{sm.get('売った回', 0)}回（勝ち{sm.get('勝ち', 0)}・負け{sm.get('負け', 0)}）{sm.get('売った回の損益ドル', 0):+,.0f}ドル<br>"
+                        f"持っている回：{sm.get('持っている回', 0)}回 含み{sm.get('含み損益ドル', 0):+,.0f}ドル（{jd(sm.get('値の最後の日', ''))}の終値で計算）"),
+                    unsafe_allow_html=True)
+        trs = ""
+        for r in pt.get("回") or []:
+            stt = r.get("状態", "")
+            pl = f"{r['損益率pct']:+.2f}%（{r['損益ドル']:+,.0f}ドル）" if "損益率pct" in r else "—"
+            trs += (f'<tr><td style="padding:3px 0">{r["銘柄"]}</td><td>{jd(r["買う日"])[:-3]}</td>'
+                    f'<td>{stt}</td><td style="text-align:right">{pl}</td></tr>')
+        st.markdown('<table style="width:100%;border-collapse:collapse;font-size:13px">'
+                    '<tr style="color:#5F5E5A"><td>銘柄</td><td>買った日</td><td>状態</td><td style="text-align:right">損益</td></tr>'
+                    + trs + "</table>", unsafe_allow_html=True)
     with st.expander("順位（上位30）"):
         st.write(" → ".join(o["銘柄"] for o in (d.get("順位（上位30）") or [])))
     st.caption(f"読み込み：{dt.datetime.now(JST).strftime('%Y-%m-%d %H:%M')} JST（10分ごとに読み直し）")
