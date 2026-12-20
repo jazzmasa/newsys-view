@@ -136,6 +136,10 @@ def main():
     today = dt.datetime.now(JST).date().isoformat()
     if d.get("見本"):
         st.markdown(box("#E6F1FB", "#0C447C", "見本", d["見本"]), unsafe_allow_html=True)
+    if bd != "?" and bd < "2027-03-01":   # 2026-12-20 GT の決定：3/1 の寄りで買う回から本格運用。それまでは試し運用（実際には買わない）
+        st.markdown(box("#FAEEDA", "#633806", "試し運用中（実際には買いません）",
+                        "指示どおりに売買したとしての成績を、下の「試し運用の成績」に記録しています。本格運用は3月1日（月）の寄りで買う回からです。"),
+                    unsafe_allow_html=True)
     st.markdown(f"### {jd(bd)}の寄りで注文")
     st.caption(f"判定：{jd(d.get('判定に使った日（金曜の引け）', '?'))}の引け・約{d.get('順位をつけた銘柄の数', '?')}銘柄から")
     if pk and bd < today and not d.get("見本"):
