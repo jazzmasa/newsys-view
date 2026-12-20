@@ -136,9 +136,14 @@ def main():
     today = dt.datetime.now(JST).date().isoformat()
     if d.get("見本"):
         st.markdown(box("#E6F1FB", "#0C447C", "見本", d["見本"]), unsafe_allow_html=True)
-    if bd != "?" and bd < "2027-03-01":   # 2026-12-20 GT の決定：3/1 の寄りで買う回から本格運用。それまでは試し運用（実際には買わない）
+    # 2026-12-20 GT の決定：検証は 12/21〜1/25 に買う6週分を売り切るまで（実際には買わない）。本格運用は 3/1 の寄りで買う回から。
+    if bd != "?" and bd < "2027-02-01":
         st.markdown(box("#FAEEDA", "#633806", "試し運用中（実際には買いません）",
-                        "指示どおりに売買したとしての成績を、下の「試し運用の成績」に記録しています。本格運用は3月1日（月）の寄りで買う回からです。"),
+                        "指示どおりに売買したとしての成績を、下の「試し運用の成績」に記録しています（12月21日〜1月25日に買う6週分）。本格運用は3月1日（月）の寄りで買う回からです。"),
+                    unsafe_allow_html=True)
+    elif bd != "?" and bd < "2027-03-01":
+        st.markdown(box("#FAEEDA", "#633806", "この週は買いません",
+                        "試し運用の買いは1月25日の回で終わり、売り切るのを待っています（最後の売りは2月24日）。本格運用は3月1日（月）の寄りで買う回からです。"),
                     unsafe_allow_html=True)
     st.markdown(f"### {jd(bd)}の寄りで注文")
     st.caption(f"判定：{jd(d.get('判定に使った日（金曜の引け）', '?'))}の引け・約{d.get('順位をつけた銘柄の数', '?')}銘柄から")
@@ -182,6 +187,20 @@ def main():
         st.markdown('<table style="width:100%;border-collapse:collapse;font-size:13px">'
                     '<tr style="color:#5F5E5A"><td>銘柄</td><td>買った日</td><td>状態</td><td style="text-align:right">損益</td></tr>'
                     + trs + "</table>", unsafe_allow_html=True)
+    rf = d.get("試し運用（参考・登録銘柄だけ）")
+    if pt and rf:
+        a_, b_ = (pt.get("まとめ") or {}), (rf.get("まとめ") or {})
+        done_ = a_.get("売り切り") and b_.get("売り切り")
+        st.markdown(box("#F1EFE8", "#444441", "比較（参考）" + ("：売り切り後の結果" if done_ else "：途中経過"),
+                        f"本番（S&P500＋登録銘柄の上位5）：{a_.get('合計ドル', 0):+,.0f}ドル（{a_.get('合計pct（資金に対して）', 0):+.2f}%）"
+                        f"・売った{a_.get('売った回', 0)}回 勝ち{a_.get('勝ち', 0)}<br>"
+                        f"登録銘柄だけの上位5：{b_.get('合計ドル', 0):+,.0f}ドル（{b_.get('合計pct（資金に対して）', 0):+.2f}%）"
+                        f"・売った{b_.get('売った回', 0)}回 勝ち{b_.get('勝ち', 0)}"),
+                    unsafe_allow_html=True)
+        with st.expander("登録銘柄だけの上位5（参考）の回ごとの損益"):
+            for r in rf.get("回") or []:
+                pl = f"{r['損益率pct']:+.2f}%（{r['損益ドル']:+,.0f}ドル）" if "損益率pct" in r else "—"
+                st.write(f"{r['銘柄']}　{jd(r['買う日'])}買い　{r.get('状態', '')}　{pl}")
     with st.expander("順位（上位30）"):
         st.write(" → ".join(o["銘柄"] for o in (d.get("順位（上位30）") or [])))
     st.caption(f"読み込み：{dt.datetime.now(JST).strftime('%Y-%m-%d %H:%M')} JST（10分ごとに読み直し）")
