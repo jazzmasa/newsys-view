@@ -1,0 +1,119 @@
+# 新システム v1・毎週の指示を見るだけのアプリ（Streamlit）。
+# 中身（売買の計算）は非公開のリポジトリ jazzmasa/range-system にあり、ここには表示のプログラムしか置かない。
+# 指示のデータは、その非公開のリポジトリの reports/newsys_v1/latest.json を、読むだけの鍵で取りに行く。
+# Streamlit の Secrets に入れるもの:
+#   newsys_key   = "合言葉"                （アドレスの末尾 ?k=合言葉 と同じなら、そのまま開く）
+#   github_token = "github_pat_..."         （jazzmasa/range-system の Contents を読むだけの鍵）
+import datetime as dt, hmac, json, zoneinfo
+import requests, streamlit as st
+
+st.set_page_config(page_title="新システム v1", page_icon="📈", layout="centered")
+REPO, PATH, BRANCH = "jazzmasa/range-system", "reports/newsys_v1/latest.json", "main"
+JST = zoneinfo.ZoneInfo("Asia/Tokyo")
+
+
+def _sec(name: str) -> str:
+    try:
+        return str(st.secrets.get(name, ""))
+    except Exception:  # Secrets が1つも無いとき
+        return ""
+
+
+def _ok(given: str) -> bool:
+    want = _sec("newsys_key")
+    return bool(want) and hmac.compare_digest(str(given or ""), want)
+
+
+def gate() -> bool:
+    if st.session_state.get("ok"):
+        return True
+    if _ok(st.query_params.get("k", "")):
+        st.session_state["ok"] = True
+        return True
+    st.markdown("### 新システム v1")
+    pw = st.text_input("合言葉", type="password")
+    if pw:
+        if _ok(pw):
+            st.session_state["ok"] = True
+            st.rerun()
+        st.error("合言葉が違います。")
+    return False
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def load():
+    tok = _sec("github_token")
+    if not tok:
+        return None, "読むための鍵（github_token）が Secrets に入っていません。"
+    r = requests.get(f"https://api.github.com/repos/{REPO}/contents/{PATH}", params={"ref": BRANCH}, timeout=20,
+                     headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github.raw+json"})
+    if r.status_code == 404:
+        return None, "まだ最初の計算が済んでいません。毎週土曜の日本時間 12:17 ごろに自動で計算し、ここに出します。"
+    if r.status_code != 200:
+        return None, f"指示を読めませんでした（GitHub の返事 {r.status_code}）。鍵の期限切れなら、作り直して Secrets に入れ直してください。"
+    try:
+        return json.loads(r.text), None
+    except Exception as e:
+        return None, f"指示のファイルを読めませんでした（{type(e).__name__}）。次の毎週の実行で作り直されます。"
+
+
+def jd(s: str) -> str:
+    try:
+        d = dt.date.fromisoformat(s)
+        return f"{d.month}月{d.day}日（{'月火水木金土日'[d.weekday()]}）"
+    except Exception:
+        return str(s)
+
+
+def box(bg: str, fg: str, title: str, body: str) -> str:
+    return (f'<div style="background:{bg};border-radius:10px;padding:12px 14px;margin:0 0 12px;color:#1f1f1f">'
+            f'<div style="font-weight:600;color:{fg};margin-bottom:6px">{title}</div>{body}</div>')
+
+
+def man(x: float) -> str:
+    return f"{x:,.1f}万円".replace(".0万円", "万円")
+
+
+def main():
+    if not gate():
+        return
+    d, err = load()
+    st.caption("新システム v1・毎週の指示")
+    if err:
+        st.info(err)
+        return
+    pk = d.get("今週買う") or []
+    due = d.get("この先5営業日に売る回") or []
+    pos = d.get("持っている回（今週買う分を含む）") or []
+    bd = pk[0]["買う日"] if pk else "?"
+    today = dt.datetime.now(JST).date().isoformat()
+    if d.get("見本"):
+        st.markdown(box("#E6F1FB", "#0C447C", "見本", d["見本"]), unsafe_allow_html=True)
+    st.markdown(f"### {jd(bd)}の寄りで注文")
+    st.caption(f"判定：{jd(d.get('判定に使った日（金曜の引け）', '?'))}の引け・約{d.get('順位をつけた銘柄の数', '?')}銘柄から")
+    if pk and bd < today and not d.get("見本"):
+        st.markdown(box("#FCEBEB", "#791F1F", "この指示の買う日は過ぎています", "次の指示は土曜の自動実行で出ます。"), unsafe_allow_html=True)
+    cap = st.number_input("資金（万円）", min_value=0, value=200, step=10)
+    each = cap / 20
+    rows = "".join(f'<tr><td style="padding:4px 0">{x["銘柄"]}</td><td>{man(each)}</td><td style="text-align:right">{jd(x["売る日"])}</td></tr>' for x in pk)
+    tbl = ('<table style="width:100%;border-collapse:collapse;font-size:15px">'
+           '<tr style="color:#3B6D11;font-size:13px"><td>銘柄</td><td>金額</td><td style="text-align:right">売る日（寄り）</td></tr>' + rows + "</table>")
+    st.markdown(box("#EAF3DE", "#27500A", "買う（成行・寄り）各：資金の1/20", tbl), unsafe_allow_html=True)
+    sell = "<br>".join(f'{x["銘柄"]}：{jd(x["売る日"])}（{jd(x["買う日"])}に買った回）' for x in due) or "なし（始めて5週目から毎週5つ出る）"
+    st.markdown(box("#FAEEDA", "#633806", "今週売る（成行・寄り）", sell), unsafe_allow_html=True)
+    gp = {}
+    for x in pos:
+        gp.setdefault(x["売る日"], []).append(x["銘柄"])
+    st.markdown(f"**持っている回：{len(pos)} / 最大20**")
+    for k, v in sorted(gp.items()):
+        st.markdown(f"{'・'.join(v)} → {jd(k)}に売る")
+    v = (d.get("検証（前進検証・1回ごと）") or {}).get("全期間")
+    if v:
+        st.markdown(f"**これまでの検証（2016〜・{v['件数']:,}回）**")
+        st.markdown(f"勝率{v['勝率pct']}%・1回平均{v['1回平均pct']:+}%（手数料込み）・最悪の1回{v['最悪pct']}%")
+    with st.expander("順位（上位30）"):
+        st.write(" → ".join(o["銘柄"] for o in (d.get("順位（上位30）") or [])))
+    st.caption(f"読み込み：{dt.datetime.now(JST).strftime('%Y-%m-%d %H:%M')} JST（10分ごとに読み直し）")
+
+
+main()
