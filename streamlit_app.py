@@ -1,4 +1,4 @@
-# 新システム v1・毎週の指示を見るだけのアプリ（Streamlit）。
+# LambdaRank Trade（旧名 新システム v1）・毎週の指示を見るだけのアプリ（Streamlit）。2026-12-21 GT の決定で名前を変えた。
 # 中身（売買の計算）は非公開のリポジトリ jazzmasa/range-system にあり、ここには表示のプログラムしか置かない。
 # 指示のデータは、その非公開のリポジトリの reports/newsys_v1/latest.json を、読むだけの鍵で取りに行く。
 # Streamlit の Secrets に入れるもの:
@@ -8,7 +8,7 @@ import datetime as dt, hashlib, hmac, json, zoneinfo
 import requests, streamlit as st
 from streamlit_js_eval import streamlit_js_eval
 
-st.set_page_config(page_title="新システム v1", page_icon="📈", layout="centered")
+st.set_page_config(page_title="LambdaRank Trade", page_icon="📈", layout="centered")
 REPO, PATH, BRANCH = "jazzmasa/range-system", "reports/newsys_v1/latest.json", "main"
 JST = zoneinfo.ZoneInfo("Asia/Tokyo")
 
@@ -76,7 +76,7 @@ def gate() -> bool:
     if _ok(c["k"]) or (m and hmac.compare_digest(c["m"], m)):
         st.session_state["ok"] = True
         st.rerun()
-    st.markdown("### 新システム v1")
+    st.markdown("### LambdaRank Trade")
     pw = st.text_input("合言葉", type="password")
     if pw:
         if _ok(pw):
@@ -125,7 +125,7 @@ def main():
         return
     _write_mark()
     d, err = load()
-    st.caption("新システム v1・毎週の指示")
+    st.caption("LambdaRank Trade・毎週の指示")
     if err:
         st.info(err)
         return
